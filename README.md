@@ -7,6 +7,7 @@ Small, focused extensions for [Pi](https://pi.dev). MIT licensed.
 | [Change directory](#change-directory) | `/cd <path>` | `change_directory` |
 | [External costs](#external-costs) | — | `add_cost` |
 | [Scrollbar marks](#scrollbar-marks) | — | — |
+| [Provider fallback](#provider-fallback) | `/provider-fallback [restore]` | — |
 
 Independent, focused extensions. No skills, shell wrappers, or replacement built-in tools.
 
@@ -141,6 +142,27 @@ Limitations:
 
 - Fullscreen TUI mode only (Pi's default `tuiMode`). In regular mode the terminal owns scrollback and the scrollbar, so the extension does nothing. Print, JSON, and RPC modes are unaffected.
 - Pi has no public scrollbar API yet. The extension wraps the transcript `ScrollView`'s scrollbar style callbacks and content render on that one instance, and wraps `UserMessageComponent.render` once per process to tell prompts from replies. It finds message starts from the OSC 133 zone markers Pi already renders. Disabling or reloading restores the original callbacks. Tested against Pi 1.4.0; future Pi versions may change these internals.
+
+## Provider fallback
+
+When a request to a provider fails with a rate limit (HTTP 429, `rate_limit_error`), switches the session to the same model on a fallback provider. Pi's automatic retry then goes to the fallback, so the turn continues without your input.
+
+Configure it in `~/.pi/agent/settings.json` (or a project's `.pi/settings.json`):
+
+```json
+{
+  "providerFallback": {
+    "fallbacks": { "anthropic": "radius" },
+    "restoreAfterMinutes": 30
+  }
+}
+```
+
+- `fallbacks` maps a provider to its fallback. A string keeps the model ID; `{ "provider": "radius", "models": { "claude-opus-4-5": "opus" } }` maps IDs. If a fallback lacks the model or credentials, its own fallback is tried.
+- `restoreAfterMinutes` (default `30`, `0` disables): on your next prompt after this time, switch back to the original model. If it is still rate limited, the fallback happens again.
+- `errorPattern` (optional, case-insensitive regex) overrides which error messages trigger the switch. Default: `\b429\b|rate[ _-]?limit`.
+
+The switch is a normal model change: it is recorded in the session and loses the prompt cache. A manual `/model` change stops tracking. `/provider-fallback` shows the rules and state; `/provider-fallback restore` switches back now. Requires automatic retry (`retry.enabled`, on by default); otherwise the model is switched and you resend the prompt.
 
 ## Development
 
